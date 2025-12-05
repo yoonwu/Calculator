@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QQQ/TQQQ 리밸런싱 계산기</title>
+    <style>
+        body { font-family: 'Malgun Gothic', sans-serif; background:#0d1117; color:#fff; margin:0; padding:15px; }
+        .container { max-width:1100px; margin:0 auto; display:flex; gap:20px; flex-wrap:wrap; }
+        .main { flex:2.3; min-width:300px; background:#161b22; padding:25px; border-radius:18px; box-shadow:0 10px 30px rgba(0,255,157,0.1); }
+        .sidebar { flex:1; min-width:280px; background:#161b22; padding:25px; border-radius:18px; box-shadow:0 10px 30px rgba(0,0,0,0.5); }
+
+        h1 { text-align:center; color:#00ff9d; font-size:28px; margin-bottom:20px; text-shadow:0 0 12px #00ff9d60; }
+
+        .input-group { margin:12px 0; }
+        label { display:block; margin-bottom:6px; font-size:14px; color:#aaa; }
+        input { width:100%; padding:12px; border:none; border-radius:12px; background:#30363d; color:white; font-size:18px; text-align:center; box-sizing:border-box; }
+
+        button { width:100%; padding:14px; background:#00ff9d; color:black; border:none; border-radius:12px; font-size:20px; font-weight:bold; cursor:pointer; margin:20px 0; }
+        button:hover { background:#00ff80; }
+
+        .result { text-align:center; font-size:22px; margin:25px 0; padding:20px; background:#0d1117; border-radius:16px; }
+        .big { font-size:56px; color:#00ff9d; font-weight:bold; display:block; margin:10px 0; }
+
+        canvas { margin:25px 0; border-radius:14px; background:#161b22; padding:8px; height:280px !important; }
+
+        .table-container { max-height:400px; overflow-y:auto; border-radius:14px; border:1px solid #30363d; margin-top:20px; }
+        table { width:100%; border-collapse:collapse; font-size:14px; margin:0; }
+        th, td { padding:10px 8px; text-align:center; border-bottom:1px solid #30363d; }
+        th { background:#21262d; color:#58a6ff; font-size:13px; position:sticky; top:0; z-index:10; }
+        td { color:#ddd; }
+        .table-container::-webkit-scrollbar { width:10px; }
+        .table-container::-webkit-scrollbar-track { background:#161b22; border-radius:14px; }
+        .table-container::-webkit-scrollbar-thumb { background:#00ff9d40; border-radius:14px; }
+        .table-container::-webkit-scrollbar-thumb:hover { background:#00ff9d80; }
+
+        .rebal { background:#0d1117; padding:25px; border-radius:16px; text-align:center; border:2px solid #00ff9d; box-shadow:0 0 20px rgba(0,255,157,0.2); }
+        .rebal h3 { font-size:22px; color:#00ff9d; margin:0 0 10px 0; }
+        .rebal .sub { font-size:15px; color:#aaa; margin-bottom:15px; }
+        .rebal .line { font-size:28px; line-height:1.6; margin:8px 0; }
+        .up { color:#ff5555; font-weight:bold; }
+        .down { color:#4488ff; font-weight:bold; }
+
+        .preset { margin-top:25px; display:flex; flex-direction:column; gap:12px; }
+        .pbtn { padding:16px; border-radius:16px; font-size:16px; font-weight:bold; text-align:center; cursor:pointer; transition:all 0.3s; }
+        .pbtn:hover { transform:translateY(-3px); box-shadow:0 10px 25px rgba(0,255,157,0.3); }
+        .god { background:linear-gradient(135deg,#00ff9d,#00cc7a); color:black; }
+        .qqq { background:#2d3748; }
+        .qld { background:#374151; }
+        .tqqq { background:#991b1b; color:white; }
+        .selected { box-shadow:0 0 25px #00ff9d; transform:scale(1.02); }
+        .info { font-size:12px; margin-top:4px; opacity:0.9; }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+<div class="container">
+    <div class="main">
+        <h1>QQQ/TQQQ 리밸런싱 계산기</h1>
+
+        <div class="input-group"><label>초기 투자금 (만원)</label><input type="number" id="initial" value="1000"></div>
+        <div class="input-group"><label>월 매수금액 (만원)</label><input type="number" id="monthly" value="50"></div>
+        <div class="input-group"><label>연평균 수익률 CAGR (%)</label><input type="number" id="cagr" value="29.8" step="0.1"></div>
+        <div class="input-group"><label>투자 기간 (년)</label><input type="number" id="years" value="30"></div>
+        <div class="input-group"><label>오늘 QQQ 종가 (달러)</label><input type="number" id="currentQQQ" value="585.67" step="0.01"></div>
+
+        <button onclick="calc()">계산하기</button>
+
+        <div class="result">
+            <div id="finalText">30년 후 최종 자산</div>
+            <div class="big" id="final">0억</div>
+            <div id="profit">수익 0억</div>
+        </div>
+
+        <canvas id="myChart"></canvas>
+
+        <div class="table-container">
+            <table>
+                <thead><tr><th>년차</th><th>총 자산</th><th>투입 원금</th><th>수익금</th></tr></thead>
+                <tbody id="tableBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="sidebar">
+        <div class="rebal">
+            <h3>실시간 리밸런싱 안내 (±15%)</h3>
+            <div class="sub" id="status">아직 리밸 안 해도 됨</div>
+            <div class="line">현재 → <span id="now">585.67</span>$</div>
+            <div class="line">상승 → <span class="up" id="up">690.0</span>$</div>
+            <div class="line">하락 → <span class="down" id="down">510.0</span>$</div>
+        </div>
+
+        <div class="preset">
+            <div class="pbtn god selected" onclick="setCAGR(29.8,this)">
+                섀넌 도깨비 ±15%
+                <div class="info">CAGR 29.8% · MDD -45.9%</div>
+            </div>
+            <div class="pbtn qqq" onclick="setCAGR(18.4,this)">
+                QQQ
+                <div class="info">CAGR 18.4% · MDD -33.8%</div>
+            </div>
+            <div class="pbtn qld" onclick="setCAGR(25.6,this)">
+                QLD (2배)
+                <div class="info">CAGR 25.6% · MDD -58.9%</div>
+            </div>
+            <div class="pbtn tqqq" onclick="setCAGR(33.7,this)">
+                TQQQ B&H (3배)
+                <div class="info">CAGR 33.7% · MDD -81.7%</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let chart;
+    const START_PRICE = 600;
+    const BAND = 0.15;
+
+    function toEok(num) {
+        return (num / 100000000).toFixed(1) + '억';
+    }
+
+    function setCAGR(val, el) {
+        document.getElementById('cagr').value = val;
+        document.querySelectorAll('.pbtn').forEach(e => e.classList.remove('selected'));
+        el.classList.add('selected');
+        calc();
+    }
+
+    function calc() {
+        const init = (document.getElementById('initial').value || 0) * 10000;
+        const mon = (document.getElementById('monthly').value || 0) * 10000;
+        const cagrInput = parseFloat(document.getElementById('cagr').value) || 29.8;
+        const yrs = parseInt(document.getElementById('years').value) || 30;
+        const qqq = parseFloat(document.getElementById('currentQQQ').value) || 585.67;
+
+        const rate = Math.pow(1 + cagrInput/100, 1/12) - 1;
+
+        let bal = init;
+        let inv = init;
+        const assetList = [];
+        const invList = [];
+
+        for(let y = 0; y <= yrs; y++) {
+            assetList.push(bal);
+            invList.push(inv);
+            for(let m = 0; m < 12; m++) {
+                bal += mon;
+                inv += mon;
+                bal *= (1 + rate);
+            }
+        }
+
+        const finalWon = assetList[yrs];
+        const profitWon = finalWon - invList[yrs];
+
+        document.getElementById('final').textContent = toEok(finalWon);
+        document.getElementById('profit').innerHTML = `수익 <span style="color:#f85149;">${toEok(profitWon)}</span>`;
+
+        // 그래프
+        if(chart) chart.destroy();
+        chart = new Chart(document.getElementById('myChart'), {
+            type: 'line',
+            data: {
+                labels: Array.from({length: yrs+1}, (_,i) => i + '년'),
+                datasets: [
+                    { label: '총 자산', data: assetList.map(v => v/10000), borderColor: '#00ff9d', backgroundColor: 'rgba(0,255,157,0.08)', fill: true, tension: 0.4 },
+                    { label: '투입 원금', data: invList.map(v => v/10000), borderColor: '#f85149', borderDash: [6,6], tension: 0.4 }
+                ]
+            },
+            options: { responsive: true, plugins: { legend: { labels: { color: '#fff', font: { size: 12 } } } } }
+        });
+
+        // 1년 단위 표
+        const tbody = document.getElementById('tableBody');
+        tbody.innerHTML = '';
+        for(let y = 1; y <= yrs; y++) {
+            tbody.innerHTML += `<tr>
+                <td><strong>${y}년</strong></td>
+                <td style="color:#00ff9d;">${toEok(assetList[y])}</td>
+                <td>${toEok(invList[y])}</td>
+                <td style="color:#f85149;">${toEok(assetList[y] - invList[y])}</td>
+            </tr>`;
+        }
+
+        // 리밸런싱 안내 (기준 600)
+        const change = (qqq - START_PRICE) / START_PRICE;
+        const absChange = Math.abs(change);
+        const triggers = Math.floor(absChange / BAND);
+        const nextUp = (START_PRICE * (1 + BAND * (triggers + 1))).toFixed(1);
+        const nextDown = (START_PRICE * (1 - BAND * (triggers + 1))).toFixed(1);
+
+        document.getElementById('now').textContent = qqq.toFixed(1);
+        document.getElementById('up').textContent = nextUp;
+        document.getElementById('down').textContent = nextDown;
+
+        if(absChange < BAND) {
+            document.getElementById('status').textContent = '아직 리밸런싱 안 해도 됨';
+            document.getElementById('status').style.color = '#aaa';
+        } else if(change > 0) {
+            document.getElementById('status').textContent = 'TQQQ 더 사라!!!';
+            document.getElementById('status').style.color = '#ff5555';
+        } else {
+            document.getElementById('status').textContent = 'QQQ 더 사라!!!';
+            document.getElementById('status').style.color = '#4488ff';
+        }
+    }
+
+    document.querySelectorAll('input').forEach(i => i.addEventListener('input', calc));
+    window.onload = calc;
+</script>
+</body>
+</html>
